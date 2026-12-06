@@ -175,7 +175,7 @@ function samlauth_check_saml_user($form, $form_state) {
 
     $account = user_load_by_name($form_state['values']['name']);
     if (!$account) {
-      $account = user_load_by_mail($form_state['values']['name']);
+      $account = samlauth_user_load_by_mail($form_state['values']['name']);
     }
     if (!$account) {
       form_set_error('name', t('Could not load user to do a validation check.'));
@@ -503,7 +503,7 @@ function samlauth_acs() {
     // TODO: Shouldn't we check to see if the user can be created upon first login? That is a setting: samlauth_create_users (boolean or 1/0)
     
     
-    $account = user_load_by_mail($user_email);
+    $account = samlauth_user_load_by_mail($user_email);
     if (!$account || intval($account->status ?? 0) != 1) {
       watchdog("samlauth", "User with email: $user_email not found in users table. Login failed.", array(), WATCHDOG_ALERT);
       backdrop_set_title(t('Single Sign-On Unsuccessful'));
@@ -537,6 +537,29 @@ function samlauth_acs() {
   
   
 }
+
+
+/**
+ * Loads a user account by email address.  We don't want to use
+ * the regular backdrop user_load_by_mail() at the moment due to
+ * the way it queries for email addresses.
+ */
+function samlauth_user_load_by_mail($mail) {
+  $users = user_load_multiple(array(), array('mail' => $mail));
+  // Users were matched based on the database collation, i.e. likely
+  // accent-insensitively. Only return a user where the value actually matches.
+  foreach ($users as $key => $user) {
+    if (strcasecmp($user->mail, $mail) !== 0) {
+      unset($users[$key]);
+    }
+  }
+  return reset($users);
+}
+
+
+
+
+
 
 /**
  * Find a user given the unique ID from the SAML IdP.
